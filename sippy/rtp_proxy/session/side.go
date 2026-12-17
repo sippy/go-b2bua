@@ -164,6 +164,9 @@ func (self *_rtpps_side) _on_sdp_change(rtpps *Rtp_proxy_session, sdp_body sippy
     }
     sections_left := int64(len(sects))
     for i, sect := range sects {
+        // Per-iteration capture (Go 1.19 shared range var): each up_cb must
+        // mutate its own section, not the last one the loop left behind.
+        sect := sect
         sect_options := options
         if sect.GetCHeader().GetAType() == "IP6" {
             sect_options = "6" + options

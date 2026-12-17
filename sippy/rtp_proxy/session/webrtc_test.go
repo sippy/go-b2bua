@@ -28,6 +28,7 @@ package rtp_proxy_session
 import (
 	"strings"
 	"sync"
+	"time"
 	"testing"
 
 	"github.com/sippy/go-b2bua/sippy"
@@ -422,4 +423,76 @@ func TestSdpAttrsRmRepeated(t *testing.T) {
 	if got := strings.Join(sect.GetAHeaders(), ","); got != "rtcp-mux" {
 		t.Fatal(got)
 	}
+}
+
+// TestTwoMLineCalleeSdpChangeUnderLock: G2 regression for the loop-variable
+// capture bug in _on_sdp_change. Plain SIP ANSWER (OnCalleeSdpChange) with
+// callerWebRTC=true, two m= lines (audio + video), async rtpio U results
+// 45000/45002 + DTLS/ICE. Runs under the production session lock (the
+// real UA path). Both m= lines must be rewritten to UDP/TLS/RTP/SAVP.
+func TestTwoMLineCalleeSdpChangeUnderLock(t *testing.T) {
+	sdp := "v=0\n" +
+		"o=- 200000 2 IN IP4 10.0.0.1\n" +
+		"s=-\n" +
+		"t=0 0\n" +
+		"m=audio 5000 RTP/AVP 0 8\n" +
+		"c=IN IP4 10.0.0.5\n" +
+		"a=rtpmap:0 PCMU/8000\n" +
+		"a=rtpmap:8 PCMA/8000\n" +
+		"a=sendrecv\n" +
+		"m=video 5002 RTP/AVP 96\n" +
+		"c=IN IP4 10.0.0.5\n" +
+		"a=rtpmap:96 H264/90000\n" +
+		"a=sendrecv\n"
+	results := []string{
+		"45000 192.0.2.10 && active sha-256 AB:CD:EF && 1234 5678 001%20UDP%201518287437%2010.10.10.10%2030000%20typ%20host",
+		"45002 192.0.2.10 && active sha-256 AB:CD:EF && 1234 5678 002%20UDP%201518287437%2010.10.10.10%2030002%20typ%20host",
+	}
+	lock := &sync.Mutex{}
+	mc := &mockRtppClient{results: results}
+	sess, err := NewRtp_proxy_session(nil, []sippy_types.RtpProxyClient{mc},
+		"test-call-1", "F0M", "T0G", "", "", lock)
+	if err != nil {
+		t.Fatalf("NewRtp_proxy_session: %v", err)
+	}
+	sess.SetCallerWebRTC(true)
+	body := sdpBody(t, sdp)
+	var out sippy_types.MsgBody
+	var ex sippy_types.SipHandlingError
+	done := make(chan struct{}, 1)
+	lock.Lock()
+	callErr := sess.OnCalleeSdpChange(body, func(b sippy_types.MsgBody, e sippy_types.SipHandlingError) {
+		out = b
+		ex = e
+		done <- struct{}{}
+	})
+	lock.Unlock()
+	if callErr != nil {
+		t.Fatalf("OnCalleeSdpChange: %v", callErr)
+	}
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for OnCalleeSdpChange callback")
+	}
+	if ex != nil {
+		t.Fatalf("callback error: %v", ex)
+	}
+	if out == nil {
+		t.Fatal("expected non-nil output SDP")
+	}
+	outStr := out.String()
+	if !strings.Contains(outStr, "m=audio 45000 UDP/TLS/RTP/SAVP") {
+		t.Errorf("audio m= line NOT rewritten:\n%s", outStr)
+	}
+	if !strings.Contains(outStr, "m=video 45002 UDP/TLS/RTP/SAVP") {
+		t.Errorf("video m= line NOT rewritten:\n%s", outStr)
+	}
+	if !strings.Contains(outStr, "a=fingerprint:sha-256 AB:CD:EF") {
+		t.Errorf("DTLS fingerprint missing:\n%s", outStr)
+	}
+	if !strings.Contains(outStr, "a=ice-ufrag:1234") {
+		t.Errorf("ICE ufrag missing:\n%s", outStr)
+	}
+	t.Logf("two-m-line callee SDP:\n%s", outStr)
 }
