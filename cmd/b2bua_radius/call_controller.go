@@ -400,13 +400,13 @@ func (self *callController) placeOriginate(oroute *B2BRoute) {
         self.uaO.SetOutboundProxy(oroute.outbound_proxy)
     }
     var body sippy_types.MsgBody
+    if self.eTry.GetBody() != nil {
+        body = self.eTry.GetBody().GetCopy()
+    }
     if self.rtp_proxy_session != nil && oroute.rtpp {
         self.uaO.SetOnLocalSdpChange(self.rtp_proxy_session.OnCallerSdpChange)
         self.uaO.SetOnRemoteSdpChange(self.rtp_proxy_session.OnCalleeSdpChange)
         self.rtp_proxy_session.SetCallerRaddress(nh_address)
-        if self.eTry.GetBody() != nil {
-            body = self.eTry.GetBody().GetCopy()
-        }
         self.proxied = true
     }
     self.uaO.SetKaInterval(self.global_config.Keepalive_orig_dur)
