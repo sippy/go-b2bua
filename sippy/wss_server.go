@@ -34,6 +34,9 @@
 // subsequent messages of the dialog back to exactly this connection
 // (connection-aware routing), even when several connections share the
 // same client IP.
+//
+//go:build !nowss
+
 package sippy
 
 import (

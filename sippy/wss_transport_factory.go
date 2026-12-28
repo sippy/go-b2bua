@@ -29,6 +29,11 @@
 // Factory composing the existing UDP SIP transport with a single WSS SIP
 // listener (RFC 7118), so that one transaction manager can serve both
 // plain UDP peers and browser WebSocket clients.
+//
+// The nowss build tag excludes this factory and the WebSocket listener.
+//
+//go:build !nowss
+
 package sippy
 
 import (

@@ -25,6 +25,9 @@
 //
 // RFC 7118 SIP-over-WebSocket transport tests. All listeners are ephemeral
 // (port 0 or a port probed free at runtime); no fixed ports are bound.
+
+//go:build !nowss
+
 package sippy
 
 import (

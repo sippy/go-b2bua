@@ -16,6 +16,10 @@ Go B2BUA is a Go port of the [Sippy B2BUA](https://github.com/sippy/b2bua).
 ## WebRTC and RTP media support
 
 - SIP over secure WebSocket (WSS), with connection-aware transaction routing.
+  WSS support is enabled by default. Build with `-tags nowss` to exclude
+  the WebSocket listener, transport factory, and Gorilla WebSocket dependency.
+  This supports UDP-only deployments and GOPATH builds without Gorilla installed.
+  The WebRTC phone requires WSS and cannot be built with `nowss`.
 - RTPProxy DTLS gateway and ICE-lite integration, including SDP conversion
   between browser WebRTC media and plain SIP-side RTP.
 - A SIP.js browser phone and Go gateway demo, with Docker recipes for either
@@ -47,7 +51,9 @@ The embedded engine is process-global and cannot restart after shutdown.
 The repository uses a Go workspace (`go.work`). The standard `make` and
 `make test` targets build the existing command examples and run the selected
 SIP/RTP-proxy test suites; they do not build the tagged embedded engine or run
-WebRTC browser tests. GitHub Actions runs those standard targets on Go 1.21.1
+WebRTC browser tests. CI also builds and tests with `-tags nowss` and verifies
+that this configuration has no Gorilla WebSocket dependency. GitHub Actions
+runs the standard targets on Go 1.21.1
 through 1.25.x. A separate Docker CI job uses the static RTPProxy archive
 from the published Docker Hub image, builds both embedded commands on Go 1.25, and runs
 the tagged engine and command tests (including the real engine lifecycle).
