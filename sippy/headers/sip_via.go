@@ -31,6 +31,7 @@ import (
     "encoding/hex"
     "errors"
     "net"
+    "strconv"
     "strings"
 
     "github.com/sippy/go-b2bua/sippy/conf"
@@ -127,6 +128,10 @@ func (self *SipVia) parse() error {
         via.host = sippy_net.NewMyAddress(arr[0])
         via.port = nil
     } else {
+        p, perr := strconv.Atoi(port)
+        if perr != nil || p < 1 || p > 65535 {
+            return errors.New("Bad via: sent-by port '" + port + "' out of range in '" + self.string_body + "'")
+        }
         via.host = sippy_net.NewMyAddress(host)
         via.port = sippy_net.NewMyPort(port)
     }
