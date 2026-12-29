@@ -366,6 +366,9 @@ func (self *CallMap) RecvCommand(clim sippy_cli.CLIManagerIface, data string) {
             clim.Send(fmt.Sprintf("ERROR: no call with id of %d has been found\n", idx))
             return
         }
+        // Serialize state inspection and event delivery with SIP processing.
+        // Do not hold ccmap_lock: synchronous callbacks can call DropCC.
+        cc.lock.Lock()
         if cc.proxied {
             ts, _ := sippy_time.NewMonoTime()
             ts = ts.Add(-60 * time.Second)
@@ -375,6 +378,7 @@ func (self *CallMap) RecvCommand(clim sippy_cli.CLIManagerIface, data string) {
                 cc.uaO.Disconnect(ts, "")
             }
         }
+        cc.lock.Unlock()
         clim.Send("OK\n")
         return
     default:
