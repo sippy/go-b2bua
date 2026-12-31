@@ -440,8 +440,15 @@ func TestWssOversizedFrameClosesConnection(t *testing.T) {
 	for i := range big {
 		big[i] = 'a'
 	}
-	if err := ws.WriteMessage(websocket.TextMessage, big); err != nil {
-		t.Fatalf("cannot send oversized frame: %s", err.Error())
+	// The server can reject the message from a frame header before the
+	// entire write completes. Require its size-limit close code rather than
+	// treating either a successful write or a transport error as rejection.
+	ws.SetWriteDeadline(time.Now().Add(3 * time.Second))
+	writeErr := ws.WriteMessage(websocket.TextMessage, big)
+	ws.SetReadDeadline(time.Now().Add(3 * time.Second))
+	_, _, readErr := ws.ReadMessage()
+	if !websocket.IsCloseError(readErr, websocket.CloseMessageTooBig) {
+		t.Fatalf("expected size-limit close (1009), got read error %v (write error: %v)", readErr, writeErr)
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	for env.wss.ConnectionCount() != 0 && time.Now().Before(deadline) {
